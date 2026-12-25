@@ -78,6 +78,35 @@ if [[ "$actual_ref" != "$source_ref" ]]; then
   exit 1
 fi
 
+# MongoDB 4.4 vendors Boost 1.70, which needs two narrow compatibility fixes
+# for current glibc and Clang. Guard each replacement so source drift fails
+# closed instead of applying a broad or repeated edit.
+python3 - "$source_dir" <<'PY'
+import pathlib
+import sys
+
+source_dir = pathlib.Path(sys.argv[1])
+patches = (
+    (
+        "src/third_party/boost-1.70.0/boost/thread/pthread/thread_data.hpp",
+        "#if PTHREAD_STACK_MIN > 0",
+        "#if defined(PTHREAD_STACK_MIN)",
+    ),
+    (
+        "src/third_party/boost-1.70.0/boost/thread/future.hpp",
+        "that_=x.that;",
+        "that_=x.that_;",
+    ),
+)
+for relative_path, old, new in patches:
+    path = source_dir / relative_path
+    text = path.read_text()
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"expected one {old!r} in {relative_path}, found {count}")
+    path.write_text(text.replace(old, new, 1))
+PY
+
 if [[ ! -x "$venv_dir/bin/python" ]]; then
   python3 -m venv "$venv_dir"
 fi

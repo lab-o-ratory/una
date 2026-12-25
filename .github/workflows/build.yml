@@ -25,6 +25,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Clang 21 and LLD
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lsb-release wget gnupg
+          wget -q https://apt.llvm.org/llvm.sh -O /tmp/llvm.sh
+          sudo bash /tmp/llvm.sh 21
+          sudo apt-get install -y --no-install-recommends clang-21 lld-21 llvm-21
       - uses: actions/setup-java@v5
         with:
           distribution: corretto
@@ -32,6 +39,15 @@ jobs:
       - name: Install AArch64 build dependencies
         run: |
           sudo dpkg --add-architecture arm64
+          sudo sed -i '/^URIs:.*azure.archive.ubuntu.com/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+          sudo tee /etc/apt/sources.list.d/arm64.sources >/dev/null <<'EOF'
+          Types: deb
+          URIs: http://ports.ubuntu.com/ubuntu-ports
+          Suites: noble noble-updates noble-backports noble-security
+          Components: main universe restricted multiverse
+          Architectures: arm64
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             autoconf build-essential ca-certificates crossbuild-essential-arm64 \
@@ -73,9 +89,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Clang 21 and LLD
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lsb-release wget gnupg
+          wget -q https://apt.llvm.org/llvm.sh -O /tmp/llvm.sh
+          sudo bash /tmp/llvm.sh 21
+          sudo apt-get install -y --no-install-recommends clang-21 lld-21 llvm-21
       - name: Install AArch64 build dependencies
         run: |
           sudo dpkg --add-architecture arm64
+          sudo sed -i '/^URIs:.*azure.archive.ubuntu.com/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+          sudo tee /etc/apt/sources.list.d/arm64.sources >/dev/null <<'EOF'
+          Types: deb
+          URIs: http://ports.ubuntu.com/ubuntu-ports
+          Suites: noble noble-updates noble-backports noble-security
+          Components: main universe restricted multiverse
+          Architectures: arm64
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             binutils build-essential crossbuild-essential-arm64 git \

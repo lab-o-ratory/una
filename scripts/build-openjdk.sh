@@ -13,6 +13,10 @@ JDK_REPO=https://github.com/openjdk/jdk.git
 JDK_TAG=jdk-27+35
 JDK_COMMIT=815ff4dc327fe17f2433c7d115a5a503af10f3c4
 JOBS=${JOBS:-8}
+CLANG_VERSION=${CLANG_VERSION:-21}
+CLANG=${CLANG:-clang-${CLANG_VERSION}}
+CLANGXX=${CLANGXX:-clang++-${CLANG_VERSION}}
+LLD=${LLD:-ld.lld-${CLANG_VERSION}}
 
 if [[ -z "$BOOT_JDK" || ! -x "$BOOT_JDK/bin/java" ]]; then
   echo "BOOT_JDK or JAVA_HOME must point to an x86_64 JDK 26 or 27" >&2
@@ -30,7 +34,7 @@ if [[ $boot_major != 26 && $boot_major != 27 ]]; then
   exit 1
 fi
 
-for tool in aarch64-linux-gnu-gcc aarch64-linux-gnu-g++ git make readelf tar; do
+for tool in "$CLANG" "$CLANGXX" "$LLD" git make readelf tar; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "missing build tool: $tool" >&2
     exit 1
@@ -51,16 +55,23 @@ fi
 
 cd "$WORK_DIR"
 CONF=linux-aarch64-server-release
+export CC="$CLANG"
+export CXX="$CLANGXX"
+export LD="$LLD"
 bash configure \
   --with-conf-name="$CONF" \
   --with-boot-jdk="$BOOT_JDK" \
+  --with-toolchain-type=clang \
   --openjdk-target=aarch64-linux-gnu \
   --with-jvm-variants=server \
   --with-debug-level=release \
   --enable-headless-only \
   --enable-jvm-feature-link-time-opt \
-  --with-extra-cflags='-march=armv8-a -mtune=cortex-a72 -ffat-lto-objects' \
-  --with-extra-cxxflags='-march=armv8-a -mtune=cortex-a72 -ffat-lto-objects'
+  --with-extra-cflags='-target aarch64-linux-gnu -march=armv8-a -mtune=cortex-a72 -flto=full -ffat-lto-objects' \
+  --with-extra-cxxflags='-target aarch64-linux-gnu -march=armv8-a -mtune=cortex-a72 -flto=full -ffat-lto-objects' \
+  --with-extra-ldflags='-fuse-ld=lld -flto=full' \
+  BUILD_CC="$CLANG" \
+  BUILD_CXX="$CLANGXX"
 
 make CONF="$CONF" JOBS="$JOBS" images
 

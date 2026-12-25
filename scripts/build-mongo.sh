@@ -13,21 +13,53 @@ work_root=${MONGO_BUILD_ROOT:-"${RUNNER_TEMP:-${TMPDIR:-/tmp}}/mogo-build"}
 source_dir="$work_root/mongo"
 venv_dir="$work_root/venv"
 jobs=${MONGO_BUILD_JOBS:-8}
+host_cc=${HOST_CC:-clang-21}
+host_cxx=${HOST_CXX:-clang++-21}
 
-command -v aarch64-linux-gnu-gcc >/dev/null || {
-  echo "missing aarch64-linux-gnu-gcc; install crossbuild-essential-arm64" >&2
-  exit 1
-}
-command -v aarch64-linux-gnu-g++ >/dev/null || {
-  echo "missing aarch64-linux-gnu-g++; install crossbuild-essential-arm64" >&2
-  exit 1
-}
+for tool in clang-21 clang++-21 ld.lld-21 llvm-ar-21; do
+  command -v "$tool" >/dev/null || {
+    echo "missing $tool; install Clang/LLVM 21 and LLD 21" >&2
+    exit 1
+  }
+done
 command -v python3 >/dev/null || {
   echo "missing python3" >&2
   exit 1
 }
+command -v "$host_cc" >/dev/null || { echo "missing host C compiler: $host_cc" >&2; exit 1; }
+command -v "$host_cxx" >/dev/null || { echo "missing host C++ compiler: $host_cxx" >&2; exit 1; }
 
 mkdir -p "$work_root" "$output_dir"
+mkdir -p "$work_root/bin"
+cat > "$work_root/bin/aarch64-clang" <<'EOF'
+#!/usr/bin/env bash
+exec clang-21 --target=aarch64-linux-gnu --gcc-toolchain=/usr "$@"
+EOF
+cat > "$work_root/bin/aarch64-clang++" <<'EOF'
+#!/usr/bin/env bash
+exec clang++-21 --target=aarch64-linux-gnu --gcc-toolchain=/usr "$@"
+EOF
+chmod 0755 "$work_root/bin/aarch64-clang" "$work_root/bin/aarch64-clang++"
+export PATH="/usr/lib/llvm-21/bin:$work_root/bin:$PATH"
+
+# Fail early if this LLVM package cannot emit and link a real AArch64 FatLTO
+# object. A compiler accepting the switches alone is not enough.
+fatlto_probe="$work_root/fatlto-probe.c"
+cat > "$fatlto_probe" <<'EOF'
+int main(void) { return 0; }
+EOF
+"$work_root/bin/aarch64-clang" -O2 -flto=full -ffat-lto-objects \
+  -c "$fatlto_probe" -o "$work_root/fatlto-probe.o"
+readelf -SW "$work_root/fatlto-probe.o" | rg -q '\.llvm\.lto' || {
+  echo "Clang did not emit an LLVM FatLTO section" >&2
+  exit 1
+}
+"$work_root/bin/aarch64-clang" -flto=full -ffat-lto-objects -fuse-ld=lld \
+  "$work_root/fatlto-probe.o" -o "$work_root/fatlto-probe"
+readelf -h "$work_root/fatlto-probe" | rg -q 'Machine:.*AArch64' || {
+  echo "LLD FatLTO probe did not link an AArch64 executable" >&2
+  exit 1
+}
 if [[ ! -d "$source_dir/.git" ]] || ! git -C "$source_dir" rev-parse --verify HEAD >/dev/null 2>&1; then
   rm -rf "$source_dir"
   git clone --depth=1 --branch "$source_tag" https://github.com/mongodb/mongo.git "$source_dir"
@@ -42,11 +74,36 @@ if [[ ! -x "$venv_dir/bin/python" ]]; then
   python3 -m venv "$venv_dir"
 fi
 
+# MongoDB 4.4's module loader imports the removed Python 3.12 `imp` module
+# only for imp.load_module(..., ('.py', 'r', imp.PY_SOURCE)). Supply that
+# narrow legacy API through importlib so the pinned source remains untouched.
+pycompat_dir="$work_root/pycompat"
+mkdir -p "$pycompat_dir"
+cat > "$pycompat_dir/imp.py" <<'PY'
+import importlib.util
+import sys
+
+PY_SOURCE = 1
+
+
+def load_module(name, file, pathname, description):
+    if description[2] != PY_SOURCE:
+        raise ImportError("MongoDB build shim only supports Python source modules")
+    spec = importlib.util.spec_from_file_location(name, pathname)
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot load Python source module: " + pathname)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+PY
+export PYTHONPATH="$pycompat_dir${PYTHONPATH:+:$PYTHONPATH}"
+
 # MongoDB 4.4 pins PyYAML 5.4.1. Its isolated build can select Cython 3,
 # which removed an API that this PyYAML release expects.
 "$venv_dir/bin/python" -m pip install --upgrade pip wheel 'setuptools<81'
 "$venv_dir/bin/python" -m pip install 'Cython<3'
-CC="${HOST_CC:-gcc}" CXX="${HOST_CXX:-g++}" \
+CC="$host_cc" CXX="$host_cxx" \
   PIP_NO_BUILD_ISOLATION=1 "$venv_dir/bin/python" -m pip install \
   --no-build-isolation \
   -r "$source_dir/etc/pip/compile-requirements.txt"
@@ -58,16 +115,18 @@ build_args=(
   --ssl
   --use-hardware-crc32=on
   --install-mode=hygienic
-  "CC=aarch64-linux-gnu-gcc"
-  "CXX=aarch64-linux-gnu-g++"
-  "CCFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=8 -ffat-lto-objects"
-  "CXXFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=8 -ffat-lto-objects"
-  "LINKFLAGS=-flto=8"
+  "CC=$work_root/bin/aarch64-clang"
+  "CXX=$work_root/bin/aarch64-clang++"
+  "AR=llvm-ar-21"
+  "CCFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects"
+  "CXXFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects -include optional"
+  "LINKFLAGS=-flto=full -ffat-lto-objects -fuse-ld=lld"
   "DESTDIR=$work_root/install"
 )
 
 rm -rf "$work_root/install"
 mkdir -p "$work_root/install"
+rm -rf "$source_dir/build/scons"
 (
   cd "$source_dir"
   "$venv_dir/bin/python" buildscripts/scons.py "${build_args[@]}" install-mongod
@@ -95,5 +154,5 @@ sha256sum "$output_dir/mogo-linux-arm64v8a.tar.gz" \
 
 echo "MongoDB source: $source_ref (r4.4.18)"
 echo "Target: AArch64 Armv8-A + CRC, tuned for Cortex-A72"
-echo "LTO: GCC full LTO with fat LTO objects"
+echo "LTO: Clang/LLVM full LTO with FatLTO objects and LLD"
 echo "Artifact: $output_dir/mogo-linux-arm64v8a.tar.gz"

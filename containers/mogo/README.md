@@ -1,8 +1,8 @@
 # mogo
 
 `mogo` is a source-built MongoDB 4.4.18 image for 64-bit Raspberry Pi 4 systems.
-The binary targets Armv8-A with CRC32 and is tuned for the Cortex-A72. GCC full
-LTO and fat LTO objects are enabled; PGO is not used.
+The binary targets Armv8-A with CRC32 and is tuned for the Cortex-A72. Clang 21
+uses full LTO with LLVM FatLTO objects and LLD; PGO is not used.
 
 The build is intentionally cross-compiled on an x86_64 Debian or Ubuntu host.
 It does not run a compiler on the Pi. The resulting container uses
@@ -15,12 +15,17 @@ UniFi Network Application generation.
 
 ## Build binary
 
-Install the cross compiler and target development libraries on Debian/Ubuntu:
+Install Clang/LLVM 21 and LLD 21 from the LLVM package repository, then install
+the AArch64 target sysroot and MongoDB's target development libraries:
 
 ```sh
 sudo dpkg --add-architecture arm64
 sudo apt-get update
-sudo apt-get install -y crossbuild-essential-arm64 python3 python3-dev python3-venv \
+sudo apt-get install -y wget gnupg lsb-release software-properties-common
+wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+sudo bash /tmp/llvm.sh 21
+sudo apt-get install -y clang-21 lld-21 llvm-21 crossbuild-essential-arm64 \
+  python3 python3-dev python3-venv \
   python3-pip libcurl4-openssl-dev:arm64 libssl-dev:arm64 zlib1g-dev:arm64 \
   liblzma-dev:arm64 pkg-config git binutils
 ```
@@ -33,6 +38,10 @@ scripts/build-mongo.sh dist
 
 The build needs around 13 GB of working disk space. `MONGO_BUILD_JOBS` defaults
 to 8 and can be lowered if the host has less memory.
+
+MongoDB 4.4 imports the removed Python 3.12 `imp` module only to load source
+`build.py` files. The build script provides that narrow `imp.load_module` API
+through `importlib`, leaving the pinned MongoDB source tree unchanged.
 
 ## Build image
 

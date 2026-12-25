@@ -28,7 +28,7 @@ jobs:
       - name: Install Clang 21 and LLD
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lsb-release wget gnupg
+          sudo apt-get install -y --no-install-recommends lsb-release wget gnupg software-properties-common
           wget -q https://apt.llvm.org/llvm.sh -O /tmp/llvm.sh
           sudo bash /tmp/llvm.sh 21
           sudo apt-get install -y --no-install-recommends clang-21 lld-21 llvm-21
@@ -39,7 +39,7 @@ jobs:
       - name: Install AArch64 build dependencies
         run: |
           sudo dpkg --add-architecture arm64
-          sudo sed -i '/^URIs:.*azure.archive.ubuntu.com/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+          sudo sed -i -E '/^URIs:.*(azure\.)?archive\.ubuntu\.com/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
           sudo tee /etc/apt/sources.list.d/arm64.sources >/dev/null <<'EOF'
           Types: deb
           URIs: http://ports.ubuntu.com/ubuntu-ports
@@ -92,14 +92,14 @@ jobs:
       - name: Install Clang 21 and LLD
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lsb-release wget gnupg
+          sudo apt-get install -y --no-install-recommends lsb-release wget gnupg software-properties-common
           wget -q https://apt.llvm.org/llvm.sh -O /tmp/llvm.sh
           sudo bash /tmp/llvm.sh 21
           sudo apt-get install -y --no-install-recommends clang-21 lld-21 llvm-21
       - name: Install AArch64 build dependencies
         run: |
           sudo dpkg --add-architecture arm64
-          sudo sed -i '/^URIs:.*azure.archive.ubuntu.com/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+          sudo sed -i -E '/^URIs:.*(azure\.)?archive\.ubuntu\.com/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
           sudo tee /etc/apt/sources.list.d/arm64.sources >/dev/null <<'EOF'
           Types: deb
           URIs: http://ports.ubuntu.com/ubuntu-ports

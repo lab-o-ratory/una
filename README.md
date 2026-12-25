@@ -4,8 +4,8 @@ ARM64 runtime and database images for experimenting with a self-hosted UniFi Net
 
 This project builds two AArch64 images on Blacksmith's 8-vCPU Ubuntu 24.04 runner:
 
-- `ghcr.io/lab-o-ratory/una`: OpenJDK 27, built for Armv8.0-A / Cortex-A72 with HotSpot LTO.
-- `ghcr.io/lab-o-ratory/mogo`: MongoDB 4.4.18, pinned to the Pi 4-compatible release and built for Armv8.0-A / Cortex-A72 with full LTO.
+- `ghcr.io/lab-o-ratory/una`: OpenJDK 27, built with Clang 21/LLVM full FatLTO and LLD for Armv8.0-A / Cortex-A72.
+- `ghcr.io/lab-o-ratory/mogo`: MongoDB 4.4.18, built with Clang 21/LLVM full FatLTO and LLD for Armv8.0-A / Cortex-A72.
 
 The builds are cross-compiled on x86_64. They are never compiled on the Pi. They do not use PGO or a profiling run. The initial Mongo image uses Debian slim; a `scratch` image can be added after a fully static build is verified.
 

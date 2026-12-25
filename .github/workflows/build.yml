@@ -1,0 +1,103 @@
+name: build and publish
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  una:
+    name: OpenJDK 27 / Armv8.0-A
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: ${{ github.event_name != 'pull_request' }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+      - name: Install AArch64 build dependencies
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf build-essential ca-certificates crossbuild-essential-arm64 \
+            file git make pkg-config zip unzip \
+            libasound2-dev:arm64 libcups2-dev:arm64 libffi-dev:arm64 \
+            libfontconfig1-dev:arm64 libfreetype6-dev:arm64 \
+            libx11-dev:arm64 libxext-dev:arm64 libxrender-dev:arm64 \
+            libxt-dev:arm64 libxtst-dev:arm64
+      - name: Build JDK 27 for Cortex-A72
+        run: scripts/build-openjdk.sh dist
+      - name: Stage image input
+        run: cp dist/una-jdk27-linux-arm64v8a.tar.gz containers/una/
+      - uses: docker/setup-qemu-action@v3
+      - name: Package Debian slim runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: containers/una
+          platforms: linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/lab-o-ratory/una:27-arm64v8a
+            ghcr.io/lab-o-ratory/una:edge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: una-jdk27-linux-arm64v8a
+          path: dist/una-jdk27-linux-arm64v8a.tar.gz
+          if-no-files-found: error
+
+  mogo:
+    name: MongoDB 4.4.18 / Armv8.0-A
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: ${{ github.event_name != 'pull_request' }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install AArch64 build dependencies
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils build-essential crossbuild-essential-arm64 git \
+            libcurl4-openssl-dev:arm64 libssl-dev:arm64 pkg-config \
+            liblzma-dev:arm64 python3-dev python3-venv python3-pip \
+            zlib1g-dev:arm64
+      - name: Build MongoDB 4.4.18 for Cortex-A72
+        run: scripts/build-mongo.sh dist
+      - name: Stage image input
+        run: cp dist/mogo-linux-arm64v8a.tar.gz containers/mogo/
+      - uses: docker/setup-qemu-action@v3
+      - name: Package Debian slim runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: containers/mogo
+          platforms: linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/lab-o-ratory/mogo:4.4.18-arm64v8a
+            ghcr.io/lab-o-ratory/mogo:edge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mogo-4.4.18-linux-arm64v8a
+          path: dist/mogo-linux-arm64v8a.tar.gz
+          if-no-files-found: error

@@ -91,25 +91,59 @@ patches = (
         "src/third_party/boost-1.70.0/boost/thread/pthread/thread_data.hpp",
         "#if PTHREAD_STACK_MIN > 0",
         "#if defined(PTHREAD_STACK_MIN)",
+        1,
     ),
     (
         "src/third_party/boost-1.70.0/boost/thread/future.hpp",
         "that_=x.that;",
         "that_=x.that_;",
+        2,
     ),
     (
         "src/third_party/mozjs-60/extract/js/src/threading/ExclusiveData.h",
         "mozilla::Move(rhs.lock)",
         "mozilla::Move(rhs.lock_)",
+        1,
+    ),
+    (
+        "src/third_party/boost-1.70.0/boost/log/utility/strictest_lock.hpp",
+        "enum lock_access_mode\n{",
+        "enum lock_access_mode : int\n{",
+        1,
+    ),
+    (
+        "src/third_party/boost-1.70.0/boost/numeric/conversion/udt_builtin_mixture_enum.hpp",
+        "enum udt_builtin_mixture_enum\n  {",
+        "enum udt_builtin_mixture_enum : int\n  {",
+        1,
+    ),
+    (
+        "src/third_party/boost-1.70.0/boost/numeric/conversion/int_float_mixture_enum.hpp",
+        "enum int_float_mixture_enum\n  {",
+        "enum int_float_mixture_enum : int\n  {",
+        1,
+    ),
+    (
+        "src/third_party/boost-1.70.0/boost/numeric/conversion/sign_mixture_enum.hpp",
+        "enum sign_mixture_enum\n  {",
+        "enum sign_mixture_enum : int\n  {",
+        1,
     ),
 )
-for relative_path, old, new in patches:
+for relative_path, old, new, expected_patched_count in patches:
     path = source_dir / relative_path
     text = path.read_text()
-    count = text.count(old)
-    if count != 1:
-        raise SystemExit(f"expected one {old!r} in {relative_path}, found {count}")
-    path.write_text(text.replace(old, new, 1))
+    old_count = text.count(old)
+    new_count = text.count(new)
+    if old_count == 1 and new_count == expected_patched_count - 1:
+        path.write_text(text.replace(old, new, 1))
+    elif old_count == 0 and new_count == expected_patched_count:
+        pass  # Reuse the already-patched private build checkout.
+    else:
+        raise SystemExit(
+            f"expected exactly one unpatched or patched form in {relative_path}; "
+            f"found old={old_count}, new={new_count}"
+        )
 PY
 
 if [[ ! -x "$venv_dir/bin/python" ]]; then
@@ -161,7 +195,7 @@ build_args=(
   "CXX=$work_root/bin/aarch64-clang++"
   "AR=llvm-ar-21"
   "CCFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects"
-  "CXXFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects -D__GCC_DESTRUCTIVE_SIZE=64 -include optional"
+  "CXXFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects -D__GCC_DESTRUCTIVE_SIZE=64 -include cstdint -include optional"
   "LINKFLAGS=-flto=full -ffat-lto-objects -fuse-ld=lld"
   "DESTDIR=$work_root/install"
 )

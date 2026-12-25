@@ -98,8 +98,12 @@ cat >"$OUT_DIR/una-jdk27-build.txt" <<EOF
 JDK tag: $JDK_TAG
 JDK commit: $JDK_COMMIT
 Boot JDK: $("$BOOT_JDK/bin/java" -version 2>&1 | head -n 1)
+Compiler: $($CLANG --version | head -n 1)
+Linker: $($LLD --version | head -n 1)
 Target: AArch64, Armv8.0-A baseline, Cortex-A72 tuning
-LTO: HotSpot link-time-opt feature with fat LTO objects
+LTO: LLVM full LTO with FatLTO objects and LLD
+Compile flags: -target aarch64-linux-gnu -march=armv8-a -mtune=cortex-a72 -flto=full -ffat-lto-objects
+Link flags: -target aarch64-linux-gnu -fuse-ld=lld -flto=full
 PGO: disabled
 ELF machine: $machine
 EOF

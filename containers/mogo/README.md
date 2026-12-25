@@ -19,9 +19,22 @@ Install Clang/LLVM 21 and LLD 21 from the LLVM package repository, then install
 the AArch64 target sysroot and MongoDB's target development libraries:
 
 ```sh
-sudo dpkg --add-architecture arm64
 sudo apt-get update
 sudo apt-get install -y wget gnupg lsb-release software-properties-common
+sudo dpkg --add-architecture arm64
+if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+  sudo sed -i '/^Types: deb$/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+  codename=$(lsb_release -cs)
+  cat <<EOF | sudo tee /etc/apt/sources.list.d/ubuntu-arm64.sources >/dev/null
+Types: deb
+URIs: http://ports.ubuntu.com/ubuntu-ports
+Suites: $codename $codename-updates $codename-backports $codename-security
+Components: main universe multiverse restricted
+Architectures: arm64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+fi
+sudo apt-get update
 wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
 sudo bash /tmp/llvm.sh 21
 sudo apt-get install -y clang-21 lld-21 llvm-21 crossbuild-essential-arm64 \
@@ -54,8 +67,13 @@ pinned Boost 1.70 and SpiderMonkey 60 copies: it changes the
 `PTHREAD_STACK_MIN` preprocessor guard to `defined(PTHREAD_STACK_MIN)` for
 glibc 2.39, fixes Boost's move-assignment typo from `x.that` to `x.that_`, and
 fixes SpiderMonkey's move constructor from `rhs.lock` to its `rhs.lock_`
-member. Each replacement must occur exactly once or the build stops. The
-pinned MongoDB commit itself is not changed.
+member. It also gives Boost.Log's `lock_access_mode` and Boost.NumericConversion's
+three MPL enum types explicit `int` underlying types so Clang 21 accepts Boost
+MPL's constant-expression boundary instantiations. Clang C++ units also
+pre-include `<cstdint>` because MongoDB's Free Monitoring header names
+`std::int32_t` without including that header. Each source replacement must
+occur exactly once or the build stops. The pinned MongoDB commit itself is not
+changed.
 
 ## Build image
 

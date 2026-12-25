@@ -97,6 +97,11 @@ patches = (
         "that_=x.that;",
         "that_=x.that_;",
     ),
+    (
+        "src/third_party/mozjs-60/extract/js/src/threading/ExclusiveData.h",
+        "mozilla::Move(rhs.lock)",
+        "mozilla::Move(rhs.lock_)",
+    ),
 )
 for relative_path, old, new in patches:
     path = source_dir / relative_path

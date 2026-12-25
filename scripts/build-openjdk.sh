@@ -41,12 +41,18 @@ for tool in "$CLANG" "$CLANGXX" "$LLD" git make readelf tar; do
   fi
 done
 
-rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR"
-git -C "$WORK_DIR" init -q
-git -C "$WORK_DIR" remote add origin "$JDK_REPO"
-git -C "$WORK_DIR" fetch --depth 1 origin "refs/tags/$JDK_TAG"
-git -C "$WORK_DIR" checkout --detach FETCH_HEAD
+if [[ ! -d "$WORK_DIR/.git" ]]; then
+  git -C "$WORK_DIR" init -q
+  git -C "$WORK_DIR" remote add origin "$JDK_REPO"
+elif ! git -C "$WORK_DIR" remote get-url origin >/dev/null 2>&1; then
+  git -C "$WORK_DIR" remote add origin "$JDK_REPO"
+fi
+current_commit=$(git -C "$WORK_DIR" rev-parse HEAD 2>/dev/null || true)
+if [[ $current_commit != "$JDK_COMMIT" ]]; then
+  git -C "$WORK_DIR" fetch --depth 1 origin "refs/tags/$JDK_TAG"
+  git -C "$WORK_DIR" checkout --detach FETCH_HEAD
+fi
 actual_commit=$(git -C "$WORK_DIR" rev-parse HEAD)
 if [[ $actual_commit != "$JDK_COMMIT" ]]; then
   echo "unexpected JDK source commit: $actual_commit (expected $JDK_COMMIT)" >&2
@@ -69,7 +75,7 @@ bash configure \
   --enable-jvm-feature-link-time-opt \
   --with-extra-cflags='-target aarch64-linux-gnu -march=armv8-a -mtune=cortex-a72 -flto=full -ffat-lto-objects' \
   --with-extra-cxxflags='-target aarch64-linux-gnu -march=armv8-a -mtune=cortex-a72 -flto=full -ffat-lto-objects' \
-  --with-extra-ldflags='-fuse-ld=lld -flto=full' \
+  --with-extra-ldflags='-target aarch64-linux-gnu -fuse-ld=lld -flto=full' \
   BUILD_CC="$CLANG" \
   BUILD_CXX="$CLANGXX"
 

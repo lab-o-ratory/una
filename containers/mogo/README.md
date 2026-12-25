@@ -49,11 +49,13 @@ tripped MongoDB 4.4's cache-line assertion. The build defines
 `__GCC_DESTRUCTIVE_SIZE=64` for C++ translation units and compiles a static
 assertion preflight to verify both standard interference constants are 64.
 
-The build script also applies two exact-count, build-only edits to MongoDB's
-pinned Boost 1.70 copy: it changes the `PTHREAD_STACK_MIN` preprocessor guard
-to `defined(PTHREAD_STACK_MIN)` for glibc 2.39, and fixes a move-assignment
-typo from `x.that` to `x.that_`. Each replacement must occur exactly once or
-the build stops. The pinned MongoDB commit itself is not changed.
+The build script also applies exact-count, build-only edits to MongoDB's
+pinned Boost 1.70 and SpiderMonkey 60 copies: it changes the
+`PTHREAD_STACK_MIN` preprocessor guard to `defined(PTHREAD_STACK_MIN)` for
+glibc 2.39, fixes Boost's move-assignment typo from `x.that` to `x.that_`, and
+fixes SpiderMonkey's move constructor from `rhs.lock` to its `rhs.lock_`
+member. Each replacement must occur exactly once or the build stops. The
+pinned MongoDB commit itself is not changed.
 
 ## Build image
 

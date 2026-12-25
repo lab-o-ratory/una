@@ -60,6 +60,14 @@ readelf -h "$work_root/fatlto-probe" | rg -q 'Machine:.*AArch64' || {
   echo "LLD FatLTO probe did not link an AArch64 executable" >&2
   exit 1
 }
+cat > "$work_root/cacheline-probe.cpp" <<'EOF'
+#include <new>
+static_assert(std::hardware_destructive_interference_size == 64);
+static_assert(std::hardware_constructive_interference_size == 64);
+EOF
+"$work_root/bin/aarch64-clang++" -std=c++17 -march=armv8-a+crc \
+  -mtune=cortex-a72 -D__GCC_DESTRUCTIVE_SIZE=64 \
+  -c "$work_root/cacheline-probe.cpp" -o "$work_root/cacheline-probe.o"
 if [[ ! -d "$source_dir/.git" ]] || ! git -C "$source_dir" rev-parse --verify HEAD >/dev/null 2>&1; then
   rm -rf "$source_dir"
   git clone --depth=1 --branch "$source_tag" https://github.com/mongodb/mongo.git "$source_dir"
@@ -119,7 +127,7 @@ build_args=(
   "CXX=$work_root/bin/aarch64-clang++"
   "AR=llvm-ar-21"
   "CCFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects"
-  "CXXFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects -include optional"
+  "CXXFLAGS=-march=armv8-a+crc -mtune=cortex-a72 -flto=full -ffat-lto-objects -D__GCC_DESTRUCTIVE_SIZE=64 -include optional"
   "LINKFLAGS=-flto=full -ffat-lto-objects -fuse-ld=lld"
   "DESTDIR=$work_root/install"
 )

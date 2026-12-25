@@ -43,6 +43,12 @@ MongoDB 4.4 imports the removed Python 3.12 `imp` module only to load source
 `build.py` files. The build script provides that narrow `imp.load_module` API
 through `importlib`, leaving the pinned MongoDB source tree unchanged.
 
+For the Pi 4's Cortex-A72, the cache-line size is 64 bytes. Clang 21 with the
+cross libstdc++ headers inferred a 256-byte destructive interference size and
+tripped MongoDB 4.4's cache-line assertion. The build defines
+`__GCC_DESTRUCTIVE_SIZE=64` for C++ translation units and compiles a static
+assertion preflight to verify both standard interference constants are 64.
+
 ## Build image
 
 Place the generated archive beside this Dockerfile, then build the ARM64 image:
